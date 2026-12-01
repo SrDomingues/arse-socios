@@ -43,6 +43,28 @@ nav.tabs button:focus-visible, button:focus-visible, input:focus-visible, select
 .notice .nk{font-weight:700;color:var(--ink);font-size:12.5px;letter-spacing:.02em}
 .notice .nsmall{font-size:12.5px;margin-top:2px}
 @media (max-width:600px){.notice .nrow{grid-template-columns:1fr}}
+.mapbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:0 0 10px;font-size:13px}
+.mapbar[hidden],.mapbar [hidden]{display:none!important}
+.mapbar .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.mapbar .seg button{font:600 12.5px var(--f-body);padding:5px 12px;background:var(--surface);color:var(--ink);border:0;cursor:pointer}
+.mapbar .seg button+button{border-left:1px solid var(--line)}
+.mapbar .seg button[aria-pressed="true"]{background:var(--accent);color:var(--surface)}
+.mapbar label.m3{display:inline-flex;gap:6px;align-items:center;color:var(--muted)}
+.mapbar .zbtns{display:inline-flex;gap:4px}
+.mapstage{position:relative}
+svg.bola{width:100%;height:auto;display:block;touch-action:pan-y;cursor:grab;outline:none;border-radius:12px;background:radial-gradient(circle at 50% 46%, var(--accent-soft), transparent 68%);user-select:none;-webkit-user-select:none}
+svg.bola.arrastra{cursor:grabbing}
+svg.bola:focus-visible{box-shadow:0 0 0 2px var(--accent)}
+.b-sil{fill:none;stroke:var(--line);stroke-width:1.5}
+.b-ring{fill:none;stroke:var(--line);stroke-width:1;stroke-dasharray:3 4}
+.b-ax{stroke:var(--muted);stroke-width:1;stroke-opacity:.7}
+.b-axt{font:11px var(--f-body);fill:var(--muted)}
+.b-pt{cursor:pointer}
+.b-me{fill:none;stroke:var(--ink);stroke-width:1.5}
+.b-lbl{font:600 11px var(--f-body);fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.maptip{position:absolute;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.4;box-shadow:0 4px 16px rgba(0,0,0,.14);max-width:270px;z-index:5}
+.maptip b{display:block;margin-bottom:2px}
+.maphelp{font-size:12.5px;margin:6px 0 0}
 .livebadge{font-size:12.5px;color:var(--muted);white-space:nowrap}
 .livebadge b{color:var(--ink)}
 .livedot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--good);margin-right:6px;vertical-align:1px;box-shadow:0 0 0 0 color-mix(in srgb, var(--good) 60%, transparent);animation:latido 2s infinite}
@@ -232,7 +254,7 @@ dl.ro dt{min-width:0;padding-right:10px}
   </div>
   <div class="panel" style="margin-bottom:18px">
     <h3>Mapa de competencia: calidad frente a precio</h3>
-    <p class="muted" style="margin:0 0 10px;font-size:13.5px">Cada punto es una empresa analizada. Arriba, más calidad (nota media Munger); a la derecha, más rentabilidad esperada que su WACC al precio de hoy. La zona verde es calidad a buen precio. Color: veredicto (verde oportunidad, ámbar vigilar, rojo evitar); con nombre las oportunidades y las que evitar. Pulse un punto para abrir su ficha.</p>
+    <p class="muted" style="margin:0 0 10px;font-size:13.5px">Cada punto es una empresa analizada. Arriba, más calidad (nota media Munger); a la derecha, más rentabilidad esperada que su WACC al precio de hoy. La zona verde es calidad a buen precio. Color: veredicto (verde oportunidad, ámbar vigilar, rojo evitar); con nombre las oportunidades y las que evitar. Pulse un punto para abrir su ficha. En la vista «Bola 3D», la profundidad muestra los sesgos austriacos o el margen de seguridad (a elegir) y la bola se gira arrastrándola; «Fijo» muestra el mapa plano.</p>
     <div id="pfScatter"></div>
   </div>
   <div class="panel" style="margin-bottom:18px">
@@ -1065,8 +1087,8 @@ function renderOpportunities(){
   $("#pfHeat").querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", () => openCompany(b.dataset.open)));
   // dispersión (mapa de competencia)
   const n = usable.filter(r => isFinite(r.mu)).length;
-  $("#pfScatter").innerHTML = n ? mapaCompetencia(usable, {}) : `<p class="muted">Aparece cuando las empresas tienen análisis cualitativo.</p>`;
-  $("#pfScatter").querySelectorAll("[data-open]").forEach(g => g.addEventListener("click", () => openCompany(g.dataset.open)));
+  if(n) mapaVista($("#pfScatter"), usable, {onOpen: openCompany});
+  else { MAP3D.pfScatter?.destroy(); delete MAP3D.pfScatter; $("#pfScatter").innerHTML = `<p class="muted">Aparece cuando las empresas tienen análisis cualitativo.</p>`; }
 }
 // Mapa de competencia: calidad (nota Munger) frente a rentabilidad esperada menos WACC. hi = ticker que se resalta;
 // todas = poner nombre a todos los puntos (en el mapa de un sector, que tiene pocos)
@@ -1105,9 +1127,262 @@ function renderCompMap(){
   $("#compLede").textContent = me
     ? `${raw.name} (rodeada) frente a las otras ${usable.length - 1} empresas analizadas de «${raw.group}». ${ejes}${better ? ` ${better} ${better===1?"competidora tiene":"competidoras tienen"} a la vez más calidad y mejor precio.` : " Ninguna competidora la supera a la vez en calidad y en precio."}`
     : `Las ${usable.length} empresas analizadas de «${raw.group}». ${raw.name} no aparece porque no tiene rentabilidad esperada calculable (flujo de caja libre negativo o sin valoración). ${ejes}`;
-  $("#compMap").innerHTML = mapaCompetencia(usable, {hi: S.current, todas: usable.length <= 14});
-  $("#compMap").querySelectorAll("[data-open]").forEach(g => g.addEventListener("click", () => { if(g.dataset.open !== S.current) openCompany(g.dataset.open); }));
+  mapaVista($("#compMap"), usable, {hi: S.current, todas: usable.length <= 14, onOpen: t => { if(t !== S.current) openCompany(t); }});
 }
+/* ---------- Mapa de competencia en 3D (bola giratoria) ---------- */
+// Preferencia de vista, común a los dos mapas y recordada en este navegador: «3d» (bola) o «2d» (fijo),
+// eje de profundidad y giro automático (apagado si el sistema pide reducir el movimiento).
+const MAPPREF = (() => {
+  let p = {}; try{ p = JSON.parse(localStorage.getItem("lupa.mapa") || "{}") || {}; }catch(e){}
+  const calma = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const o = Object.assign({mode:"3d", z:"aus", spin:!calma}, p);
+  if(!["3d","2d"].includes(o.mode)) o.mode = "3d";
+  return o;
+})();
+const saveMapPref = () => { try{ localStorage.setItem("lupa.mapa", JSON.stringify(MAPPREF)); }catch(e){} };
+const MAP3D = {};
+// Tercer eje (profundidad): hacia el observador, lo mejor
+const Z_AXES = {
+  aus: {label:"Sesgos austriacos", lo:"más sesgos", hi:"menos sesgos",
+    get: r => { const a = ausScore(S.analyses[r.t]); return a ? a.net : NaN; },
+    norm: v => Math.max(-1, Math.min(1, v / 6)),
+    txt: v => `${v > 0 ? "+" : ""}${v} (a favor menos en contra)`},
+  mos: {label:"Margen de seguridad", lo:"cara", hi:"con margen",
+    get: r => { if(!r.c || !ready(r.c) || !isFinite(r.w)) return NaN; const iv = holdValue(r.c, r.w); return isFinite(iv) && iv > 0 ? 1 - r.c.price / iv : NaN; },
+    norm: v => Math.max(-1, Math.min(1, v / 0.6)),
+    txt: v => v >= 0 ? `${pct(v, 0)} por debajo del valor intrínseco` : `${pct(-v, 0)} por encima del valor intrínseco`}
+};
+// Pinta un mapa (barra de vista + escenario) en el contenedor el; conserva la bola y su giro entre repintados
+function mapaVista(el, rows, opts){
+  if(!el.querySelector(":scope > .mapbar")){
+    MAP3D[el.id]?.destroy(); delete MAP3D[el.id];
+    el.innerHTML = `<div class="mapbar" role="group" aria-label="Vista del mapa">
+      <div class="seg"><button type="button" data-mode="3d">Bola 3D</button><button type="button" data-mode="2d">Fijo</button></div>
+      <label class="m3">Profundidad <select data-z>${Object.entries(Z_AXES).map(([k, a]) => `<option value="${k}">${a.label}</option>`).join("")}</select></label>
+      <label class="m3"><input type="checkbox" data-spin> Girar sola</label>
+      <span class="m3 zbtns"><button type="button" class="btn small ghost" data-zoom="1" aria-label="Acercar">+</button><button type="button" class="btn small ghost" data-zoom="-1" aria-label="Alejar">−</button><button type="button" class="btn small ghost" data-reset>Recentrar</button></span>
+    </div><div class="mapstage"></div>`;
+    el.querySelector(".mapbar").addEventListener("click", e => {
+      const b = e.target.closest("[data-mode]");
+      if(b && MAPPREF.mode !== b.dataset.mode){ MAPPREF.mode = b.dataset.mode; saveMapPref(); redrawMaps(); return; }
+      const z = e.target.closest("[data-zoom]"); if(z) MAP3D[el.id]?.zoomBy(+z.dataset.zoom);
+      if(e.target.closest("[data-reset]")) MAP3D[el.id]?.reset();
+    });
+    el.querySelector("[data-z]").addEventListener("change", e => { MAPPREF.z = e.target.value; saveMapPref(); redrawMaps(); });
+    el.querySelector("[data-spin]").addEventListener("change", e => { MAPPREF.spin = e.target.checked; saveMapPref(); syncBars(); Object.values(MAP3D).forEach(m => m.kick()); });
+  }
+  el._mapArgs = [rows, opts];
+  syncBar(el);
+  const stage = el.querySelector(":scope > .mapstage");
+  if(MAPPREF.mode === "2d"){
+    MAP3D[el.id]?.destroy(); delete MAP3D[el.id];
+    stage.innerHTML = mapaCompetencia(rows, opts);
+    stage.querySelectorAll("[data-open]").forEach(g => g.addEventListener("click", () => opts.onOpen(g.dataset.open)));
+    return;
+  }
+  if(MAP3D[el.id] && MAP3D[el.id].stage !== stage){ MAP3D[el.id].destroy(); delete MAP3D[el.id]; }
+  (MAP3D[el.id] = MAP3D[el.id] || bola3d(stage)).setData(rows, opts);
+}
+function syncBar(el){
+  el.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === MAPPREF.mode)));
+  el.querySelectorAll(".m3").forEach(x => x.hidden = MAPPREF.mode !== "3d");
+  const zs = el.querySelector("[data-z]"); if(zs) zs.value = Z_AXES[MAPPREF.z] ? MAPPREF.z : "aus";
+  const sp = el.querySelector("[data-spin]"); if(sp) sp.checked = !!MAPPREF.spin;
+}
+function syncBars(){ ["pfScatter","compMap"].forEach(id => { const el = $("#" + id); if(el && el._mapArgs && el.querySelector(".mapbar")) syncBar(el); }); }
+function redrawMaps(){ ["pfScatter","compMap"].forEach(id => { const el = $("#" + id); if(el && el._mapArgs && el.querySelector(".mapbar")) mapaVista(el, ...el._mapArgs); }); }
+
+function bola3d(stage){
+  let CY = 220;
+  const W = 600, H0 = 440, CX = W / 2, F = 3.4, K = 0.97, R0 = 172, NS = "http://www.w3.org/2000/svg";
+  const mk = (t, a, p) => { const e = document.createElementNS(NS, t); for(const k in (a || {})) e.setAttribute(k, a[k]); if(p) p.appendChild(e); return e; };
+  stage.innerHTML = "";
+  const svg = mk("svg", {viewBox:`0 0 ${W} ${H0}`, class:"bola", role:"img", tabindex:"0",
+    "aria-label":"Mapa de competencia en 3D. Arrastre o use las flechas para girarlo, más y menos para acercar y alejar."}, stage);
+  const tip = document.createElement("div"); tip.className = "maptip"; tip.hidden = true; stage.appendChild(tip);
+  const help = document.createElement("p"); help.className = "muted maphelp";
+  help.textContent = "Arrastre la bola para girarla (en el móvil, deslice en horizontal; o use las flechas del teclado). Las empresas con valores extremos quedan junto a la superficie. Pase el ratón por un punto para ver sus datos y púlselo para abrir su ficha. Los puntos más cercanos se ven más grandes y más intensos.";
+  stage.appendChild(help);
+  const gSph = mk("g", {}, svg), gAx = mk("g", {}, svg), gPts = mk("g", {}, svg), gLbl = mk("g", {}, svg);
+  const sil = mk("circle", {cx:CX, cy:CY, class:"b-sil"}, gSph);
+  const RING = [0, 1, 2].map(ax => Array.from({length:61}, (_, i) => { const a = i / 60 * 2 * Math.PI, c = Math.cos(a), sn = Math.sin(a); return ax === 0 ? [c, 0, sn] : ax === 1 ? [0, c, sn] : [c, sn, 0]; }));
+  const rings = RING.map(() => mk("path", {class:"b-ring"}, gSph));
+  const AX = [{v:[1,0,0], neg:"−8 pp", pos:"+8 pp: más rentabilidad que el WACC"}, {v:[0,1,0], neg:"Munger 2,5", pos:"Munger 5: más calidad"}, {v:[0,0,1], neg:"", pos:""}];
+  const axEls = AX.map(() => ({line: mk("line", {class:"b-ax"}, gAx), a: mk("text", {class:"b-axt", "text-anchor":"middle"}, gAx), b: mk("text", {class:"b-axt", "text-anchor":"middle"}, gAx)}));
+  const ST0 = {yaw:-0.55, pitch:0.32, zoom:1};
+  const st = Object.assign({vy:0, vp:0, drag:null, raf:0, visible:true, inside:false, hover:null, opts:{}}, ST0);
+  let pts = [], dead = false;
+  const clampP = p => Math.max(-1.45, Math.min(1.45, p));
+  const rot = ([x, y, z]) => {
+    const cy = Math.cos(st.yaw), sy = Math.sin(st.yaw), cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+    const x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
+    return [x1, y * cp - z1 * sp, y * sp + z1 * cp];
+  };
+  const proj = q => { const [x, y, z] = rot(q), s = F / (F - z), R = R0 * st.zoom; return {x: CX + x * R * s, y: CY - y * R * s, z, s}; };
+  const colOf = vd => vd === "Oportunidad" ? "var(--good)" : vd === "Evitar" ? "var(--bad)" : "var(--warn)";
+
+  function setData(rows, opts){
+    st.opts = opts || {};
+    const za = Z_AXES[MAPPREF.z] || Z_AXES.aus, prev = new Map(pts.map(p => [p.t, p]));
+    const use = rows.filter(r => isFinite(r.mu) && isFinite(r.er - r.w));
+    // Cada eje se ajusta al rango real de los datos (sin los extremos, del 3 % al 97 %), para que la nube llene la bola
+    const q = (arr, f) => { const a = arr.filter(isFinite).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.max(0, Math.round(f * (a.length - 1))))] : NaN; };
+    const sp = use.map(r => r.er - r.w), mu = use.map(r => r.mu), zz = use.map(r => za.get(r));
+    let x0 = Math.min(q(sp, 0.03), -0.01), x1 = Math.max(q(sp, 0.97), 0.01);
+    let y0 = q(mu, 0.02), y1 = q(mu, 0.98); if(!(y1 - y0 > 0.4)){ const m = isFinite(y0) ? (y0 + y1) / 2 : 3.5; y0 = m - 0.5; y1 = m + 0.5; }
+    let z0 = q(zz, 0.03), z1 = q(zz, 0.97); if(!(z1 - z0 > 1e-6)){ z0 = -1; z1 = 1; }
+    const lin = (v, a, b) => Math.max(-1, Math.min(1, (v - a) / (b - a) * 2 - 1));
+    AX[0].neg = pp(x0); AX[0].pos = `${pp(x1)}: más rentabilidad que el WACC`;
+    AX[1].neg = `Munger ${fmt(y0, 1)}`; AX[1].pos = `Munger ${fmt(y1, 1)}: más calidad`;
+    AX[2].neg = `${za.label}: ${za.lo}`; AX[2].pos = za.hi;
+    pts = use.map(r => {
+      let p = prev.get(r.t);
+      if(!p){ p = {t:r.t, g: mk("g", {class:"b-pt"})}; p.dot = mk("circle", {}, p.g); p.lbl = mk("text", {class:"b-lbl"}, gLbl); }
+      prev.delete(r.t);
+      const zv = za.get(r), vd = verdictOf(r.t)?.decision, me = r.t === st.opts.hi;
+      const sx = lin(r.er - r.w, x0, x1), sy = lin(r.mu, y0, y1), sz = isFinite(zv) ? lin(zv, z0, z1) : 0;
+      // Dentro de la bola: lo que caería fuera (esquinas del cubo) se acerca hasta su superficie
+      const x2 = sx * sx, y2 = sy * sy, z2 = sz * sz;
+      const pos = [sx * Math.sqrt(Math.max(0, 1 - y2 / 2 - z2 / 2 + y2 * z2 / 3)) * K, sy * Math.sqrt(Math.max(0, 1 - z2 / 2 - x2 / 2 + z2 * x2 / 3)) * K, sz * Math.sqrt(Math.max(0, 1 - x2 / 2 - y2 / 2 + x2 * y2 / 3)) * K];
+      Object.assign(p, {pos, name: r.c0.name || r.t, vd, spread: r.er - r.w, mu: r.mu, zv, za, me});
+      p.dot.setAttribute("style", `fill:${colOf(vd)}`);
+      if(me && !p.ring){ p.ring = mk("circle", {class:"b-me"}); p.g.insertBefore(p.ring, p.dot); }
+      if(!me && p.ring){ p.ring.remove(); p.ring = null; }
+      p.lbl.textContent = st.opts.todas ? String(p.name).split(/[ ,.(]/)[0] : r.t;
+      return p;
+    });
+    prev.forEach(p => { p.g.remove(); p.lbl.remove(); });
+    if(st.hover && !pts.includes(st.hover)) hideTip(); else if(st.hover) fillTip(st.hover);
+    draw(); kick();
+  }
+  function draw(){
+    const R = R0 * st.zoom;
+    const sR = R * F / Math.sqrt(F * F - 1), H = Math.max(H0, Math.ceil(2 * sR + 70));
+    if(H !== +svg.dataset.h){ svg.dataset.h = H; svg.setAttribute("viewBox", `0 0 ${W} ${H}`); CY = H / 2; sil.setAttribute("cy", CY); }
+    sil.setAttribute("r", sR.toFixed(1));
+    RING.forEach((ring, i) => rings[i].setAttribute("d", ring.map((q, j) => { const p = proj(q); return (j ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1); }).join("")));
+    AX.forEach((a, i) => {
+      const n = proj(a.v.map(v => -v * K)), p = proj(a.v.map(v => v * K)), e = axEls[i];
+      e.line.setAttribute("x1", n.x.toFixed(1)); e.line.setAttribute("y1", n.y.toFixed(1)); e.line.setAttribute("x2", p.x.toFixed(1)); e.line.setAttribute("y2", p.y.toFixed(1));
+      const dx = p.x - n.x, dy = p.y - n.y, L = Math.hypot(dx, dy) || 1, ox = dx / L * 14, oy = dy / L * 14;
+      e.a.setAttribute("x", (n.x - ox).toFixed(1)); e.a.setAttribute("y", (n.y - oy + 4).toFixed(1)); e.a.textContent = a.neg;
+      e.b.setAttribute("x", (p.x + ox).toFixed(1)); e.b.setAttribute("y", (p.y + oy + 4).toFixed(1)); e.b.textContent = a.pos;
+    });
+    pts.forEach(p => p.pr = proj(p.pos));
+    const order = [...pts].sort((a, b) => a.pr.z - b.pr.z);
+    order.forEach(p => {
+      const {x, y, s, z} = p.pr, r = (p.me ? 6.5 : 5) * s * Math.sqrt(st.zoom), op = Math.max(0.3, Math.min(1, 0.62 + z * 0.55));
+      p.dot.setAttribute("cx", x.toFixed(1)); p.dot.setAttribute("cy", y.toFixed(1)); p.dot.setAttribute("r", r.toFixed(2)); p.dot.setAttribute("fill-opacity", op.toFixed(2));
+      p.dot.setAttribute("stroke", p === st.hover ? "var(--ink)" : "none");
+      if(p.ring){ p.ring.setAttribute("cx", x.toFixed(1)); p.ring.setAttribute("cy", y.toFixed(1)); p.ring.setAttribute("r", (r + 5).toFixed(2)); }
+      gPts.appendChild(p.g);
+    });
+    // Nombres: primero los más cercanos; se omite el que pisaría a otro ya puesto
+    const puestas = [];
+    for(const p of order.slice().reverse()){
+      const want = p.me || p === st.hover || st.opts.todas || (p.vd && p.vd !== "Vigilar" && p.pr.z > -0.25);
+      if(!want){ p.lbl.setAttribute("display", "none"); continue; }
+      const w = p.lbl.textContent.length * 6.4 + 4, right = p.pr.x > W - 90, lx = right ? p.pr.x - 9 - w : p.pr.x + 9;
+      let ly = null;
+      for(const dy of [0, -12, 12]) { const yy = p.pr.y + 4 + dy; if(!puestas.some(q => lx < q.x + q.w && lx + w > q.x && Math.abs(yy - q.y) < 12)){ ly = yy; break; } }
+      if(ly == null && !(p.me || p === st.hover)){ p.lbl.setAttribute("display", "none"); continue; }
+      if(ly == null) ly = p.pr.y + 4;
+      puestas.push({x: lx, y: ly, w});
+      p.lbl.removeAttribute("display");
+      p.lbl.setAttribute("x", (right ? p.pr.x - 9 : p.pr.x + 9).toFixed(1)); p.lbl.setAttribute("y", ly.toFixed(1));
+      p.lbl.setAttribute("text-anchor", right ? "end" : "start");
+      p.lbl.setAttribute("font-weight", p.me ? "700" : "600");
+    }
+    if(st.hover) placeTip();
+  }
+  function tick(){
+    st.raf = 0;
+    if(dead) return;
+    if(!stage.isConnected){ destroy(); return; }
+    let moving = false;
+    if(!st.drag){
+      if(Math.abs(st.vy) > 2e-4 || Math.abs(st.vp) > 2e-4){ st.yaw += st.vy; st.pitch = clampP(st.pitch + st.vp); st.vy *= 0.93; st.vp *= 0.93; moving = true; }
+      else if(MAPPREF.spin && st.visible && !st.inside && !document.hidden){ st.yaw += 0.0045; moving = true; }
+    }
+    draw();
+    if(moving) kick();
+  }
+  function kick(){ if(!st.raf && !dead) st.raf = requestAnimationFrame(tick); }
+  // Coordenadas del puntero en el sistema del SVG
+  const toSvg = e => { const m = svg.getScreenCTM(); if(!m) return null; const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(m.inverse()); };
+  const nearest = q => { let best = null, bd = 1e9; for(const p of pts){ if(!p.pr) continue; const d = Math.hypot(p.pr.x - q.x, p.pr.y - q.y) - 5 * p.pr.s; if(d < bd){ bd = d; best = p; } } return bd < 9 ? best : null; };
+  function showTip(p){
+    if(st.hover === p) return;
+    st.hover = p; fillTip(p);
+    tip.hidden = false; svg.style.cursor = "pointer"; draw();
+  }
+  function fillTip(p){
+    tip.replaceChildren();
+    const b = document.createElement("b"); b.textContent = p.name; tip.appendChild(b);
+    const lines = [`${p.vd || "Sin veredicto"} · ${p.t}`, `Rentabilidad esperada − WACC: ${pp(p.spread)}`, `Nota Munger: ${fmt(p.mu, 1)} / 5`, `${p.za.label}: ${isFinite(p.zv) ? p.za.txt(p.zv) : "sin dato (en el centro)"}`];
+    lines.forEach(t => { const d = document.createElement("div"); d.textContent = t; tip.appendChild(d); });
+  }
+  function hideTip(){ if(!st.hover) return; st.hover = null; tip.hidden = true; svg.style.cursor = ""; draw(); }
+  function placeTip(){
+    const p = st.hover; if(!p?.pr) return;
+    const m = svg.getScreenCTM(), box = stage.getBoundingClientRect(); if(!m) return;
+    const sx = p.pr.x * m.a + m.e - box.left, sy = p.pr.y * m.d + m.f - box.top, tw = tip.offsetWidth || 220;
+    tip.style.left = Math.max(0, Math.min(box.width - tw, sx + 14)) + "px";
+    tip.style.top = Math.max(0, sy - (tip.offsetHeight || 80) - 10) + "px";
+  }
+  svg.addEventListener("pointerdown", e => {
+    if(e.button !== 0) return;
+    if(st.drag){ if(st.drag.id !== e.pointerId) st.drag.moved = true; return; }
+    st.drag = {id:e.pointerId, x:e.clientX, y:e.clientY, moved:false, lx:e.clientX, ly:e.clientY, lt:performance.now()}; st.vy = st.vp = 0;
+    try{ svg.setPointerCapture(e.pointerId); }catch(err){}
+  });
+  svg.addEventListener("pointermove", e => {
+    st.inside = true;
+    if(st.drag){
+      if(e.pointerId !== st.drag.id) return;
+      const d = st.drag, dx = e.clientX - d.lx, dy = e.clientY - d.ly;
+      if(Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4){ d.moved = true; svg.classList.add("arrastra"); if(st.hover) hideTip(); }
+      if(d.moved){
+        const now = performance.now(), dt = Math.max(8, now - d.lt);
+        st.yaw += dx * 0.0085; st.pitch = clampP(st.pitch + dy * 0.0085);
+        st.vy = dx * 0.0085 * 16 / dt; st.vp = dy * 0.0085 * 16 / dt;
+        d.lx = e.clientX; d.ly = e.clientY; d.lt = now; draw();
+      }
+      return;
+    }
+    const q = toSvg(e); if(!q) return;
+    const p = nearest(q); if(p) showTip(p); else hideTip();
+  });
+  const endDrag = e => {
+    const d = st.drag; if(!d || e.pointerId !== d.id) return; st.drag = null; svg.classList.remove("arrastra");
+    if(!d.moved){
+      const q = toSvg(e), p = q && nearest(q);
+      if(p && e.type === "pointerup") st.opts.onOpen?.(p.t);
+      st.vy = st.vp = 0;
+    } else if(performance.now() - d.lt > 80){ st.vy = st.vp = 0; }
+    kick();
+  };
+  svg.addEventListener("pointerup", endDrag);
+  svg.addEventListener("pointercancel", endDrag);
+  svg.addEventListener("pointerleave", () => { st.inside = false; if(!st.drag) hideTip(); kick(); });
+  svg.addEventListener("keydown", e => {
+    const k = e.key, step = 0.12;
+    if(k === "ArrowLeft") st.yaw -= step; else if(k === "ArrowRight") st.yaw += step;
+    else if(k === "ArrowUp") st.pitch = clampP(st.pitch - step); else if(k === "ArrowDown") st.pitch = clampP(st.pitch + step);
+    else if(k === "+" || k === "=") return zoomBy(1); else if(k === "-") return zoomBy(-1); else if(k === "0") return reset();
+    else return;
+    e.preventDefault(); st.vy = st.vp = 0; draw();
+  });
+  const io = "IntersectionObserver" in window ? new IntersectionObserver(es => { st.visible = es.some(x => x.isIntersecting); if(st.visible) kick(); }) : null;
+  io?.observe(svg);
+  const onVis = () => { if(!document.hidden) kick(); };
+  document.addEventListener("visibilitychange", onVis);
+  function zoomBy(d){ st.zoom = Math.max(0.6, Math.min(1.5, st.zoom * (d > 0 ? 1.2 : 1 / 1.2))); draw(); }
+  function reset(){ Object.assign(st, ST0, {vy:0, vp:0}); draw(); kick(); }
+  function destroy(){ dead = true; if(st.raf) cancelAnimationFrame(st.raf); st.raf = 0; io?.disconnect(); document.removeEventListener("visibilitychange", onVis); }
+  return {stage, setData, kick, zoomBy, reset, destroy};
+}
+
 let opT; $("#opQ").addEventListener("input", () => { clearTimeout(opT); opT = setTimeout(renderOpportunities, 150); });
 $("#opRegion").addEventListener("change", renderOpportunities);
 $("#opVerdict").addEventListener("change", renderOpportunities);
