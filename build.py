@@ -22,14 +22,15 @@ REPS = [
      'const j = JSON.parse(document.getElementById("data-universe").textContent);'),
     ('fetch("snapshot.json").then(r => r.json()).then(j => {',
      'Promise.resolve().then(() => JSON.parse(document.getElementById("data-snapshot").textContent)).then(j => {'),
-    ('; se refrescan tres veces cada día laborable (hacia las 9:40, 18:40 y 23:40, hora de Madrid)',
-     '; se refrescan cada 3 horas los días laborables, de la apertura de Asia al cierre de EE. UU.'),
     ('<title>Círculo de Competencia</title>', '<title>Círculo de Competencia · ARSE Socios</title>'),
 ]
 for old, new in REPS:
     if old not in page:
         sys.exit(f"No encontrado en la página: {old[:60]}")
     page = page.replace(old, new)
+# Texto antiguo del aviso de precios: solo se sustituye si la página aún lo tiene (las versiones nuevas ya no)
+page = page.replace('; se refrescan tres veces cada día laborable (hacia las 9:40, 18:40 y 23:40, hora de Madrid)',
+                    '; se refrescan cada 3 horas los días laborables, de la apertura de Asia al cierre de EE. UU.')
 
 anchor = "\n<script>\n(() => {"
 page = page.replace("\r\n", "\n")
