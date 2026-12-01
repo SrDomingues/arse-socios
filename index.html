@@ -65,6 +65,12 @@ svg.bola:focus-visible{box-shadow:0 0 0 2px var(--accent)}
 .maptip{position:absolute;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.4;box-shadow:0 4px 16px rgba(0,0,0,.14);max-width:270px;z-index:5}
 .maptip b{display:block;margin-bottom:2px}
 .maphelp{font-size:12.5px;margin:6px 0 0}
+.b-reg{pointer-events:none;fill:var(--good);fill-opacity:.14;stroke:var(--good);stroke-opacity:.6;stroke-width:1.2;stroke-linejoin:round}
+.b-regt{font:700 12.5px var(--f-body);fill:var(--good);paint-order:stroke;stroke:var(--surface);stroke-width:3.5px;stroke-linejoin:round;pointer-events:none}
+svg.plano{outline:none;border-radius:8px;user-select:none;-webkit-user-select:none}
+svg.plano:focus-visible{box-shadow:0 0 0 2px var(--accent)}
+svg.plano.ampliado{cursor:grab}
+svg.plano.arrastra{cursor:grabbing}
 .livebadge{font-size:12.5px;color:var(--muted);white-space:nowrap}
 .livebadge b{color:var(--ink)}
 .livedot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--good);margin-right:6px;vertical-align:1px;box-shadow:0 0 0 0 color-mix(in srgb, var(--good) 60%, transparent);animation:latido 2s infinite}
@@ -1096,7 +1102,7 @@ function mapaCompetencia(rows, {hi = null, todas = false}){
   const W=560, H=380, L=44, R=60, T=16, B=40, X0=-0.08, X1=0.08;
   const X = v => L + (Math.max(X0,Math.min(X1,v))-X0)/(X1-X0)*(W-L-R), Y = v => T + (5-v)/2.5*(H-T-B);
   let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Calidad frente a precio" style="width:100%;height:auto">
-   <rect x="${X(0)}" y="${T}" width="${X(X1)-X(0)}" height="${Y(3.8)-T}" fill="var(--good)" fill-opacity="0.08"/>`;
+   <rect x="${X(0)}" y="${T}" width="${X(X1)-X(0)}" height="${Y(3.8)-T}" fill="var(--good)" fill-opacity="0.13"/>`;
   [-0.08,-0.04,0,0.04,0.08].forEach(v => svg += `<line x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${H-B}" stroke="var(--line)"/><text x="${X(v)}" y="${H-B+16}" text-anchor="middle" font-size="11" fill="var(--muted)">${v>0?"+":""}${Math.round(v*100)}&nbsp;pp</text>`);
   [2.5,3,3.5,4,4.5,5].forEach(v => svg += `<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="var(--muted)">${String(v).replace(".",",")}</text>`);
   svg += `<line x1="${X(0)}" x2="${X(0)}" y1="${T}" y2="${H-B}" stroke="var(--muted)" stroke-dasharray="4 4"/>
@@ -1160,7 +1166,7 @@ function mapaVista(el, rows, opts){
       <div class="seg"><button type="button" data-mode="3d">Bola 3D</button><button type="button" data-mode="2d">Fijo</button></div>
       <label class="m3">Profundidad <select data-z>${Object.entries(Z_AXES).map(([k, a]) => `<option value="${k}">${a.label}</option>`).join("")}</select></label>
       <label class="m3"><input type="checkbox" data-spin> Girar sola</label>
-      <span class="m3 zbtns"><button type="button" class="btn small ghost" data-zoom="1" aria-label="Acercar">+</button><button type="button" class="btn small ghost" data-zoom="-1" aria-label="Alejar">−</button><button type="button" class="btn small ghost" data-reset>Recentrar</button></span>
+      <span class="zbtns"><button type="button" class="btn small ghost" data-zoom="1" aria-label="Acercar">+</button><button type="button" class="btn small ghost" data-zoom="-1" aria-label="Alejar">−</button><button type="button" class="btn small ghost" data-reset>Recentrar</button></span>
     </div><div class="mapstage"></div>`;
     el.querySelector(".mapbar").addEventListener("click", e => {
       const b = e.target.closest("[data-mode]");
@@ -1174,14 +1180,11 @@ function mapaVista(el, rows, opts){
   el._mapArgs = [rows, opts];
   syncBar(el);
   const stage = el.querySelector(":scope > .mapstage");
-  if(MAPPREF.mode === "2d"){
-    MAP3D[el.id]?.destroy(); delete MAP3D[el.id];
-    stage.innerHTML = mapaCompetencia(rows, opts);
-    stage.querySelectorAll("[data-open]").forEach(g => g.addEventListener("click", () => opts.onOpen(g.dataset.open)));
-    return;
-  }
-  if(MAP3D[el.id] && MAP3D[el.id].stage !== stage){ MAP3D[el.id].destroy(); delete MAP3D[el.id]; }
-  (MAP3D[el.id] = MAP3D[el.id] || bola3d(stage)).setData(rows, opts);
+  const want = MAPPREF.mode === "2d" ? "2d" : "3d";
+  let inst = MAP3D[el.id];
+  if(inst && (inst.stage !== stage || inst.kind !== want)){ inst.destroy(); delete MAP3D[el.id]; inst = null; }
+  if(!inst) inst = MAP3D[el.id] = want === "2d" ? plano2d(stage) : bola3d(stage);
+  inst.setData(rows, opts);
 }
 function syncBar(el){
   el.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === MAPPREF.mode)));
@@ -1201,9 +1204,19 @@ function bola3d(stage){
     "aria-label":"Mapa de competencia en 3D. Arrastre o use las flechas para girarlo, más y menos para acercar y alejar."}, stage);
   const tip = document.createElement("div"); tip.className = "maptip"; tip.hidden = true; stage.appendChild(tip);
   const help = document.createElement("p"); help.className = "muted maphelp";
-  help.textContent = "Arrastre la bola para girarla (en el móvil, deslice en horizontal; o use las flechas del teclado). Las empresas con valores extremos quedan junto a la superficie. Pase el ratón por un punto para ver sus datos y púlselo para abrir su ficha. Los puntos más cercanos se ven más grandes y más intensos.";
+  help.textContent = "Arrastre la bola para girarla (en el móvil, deslice en horizontal; o use las flechas del teclado). Las empresas con valores extremos quedan junto a la superficie. El volumen verde es la zona de calidad a buen precio (nota Munger de 3,8 o más y más rentabilidad que el WACC); sus empresas llevan un aro verde. Pase el ratón por un punto para ver sus datos y púlselo para abrir su ficha. Los puntos más cercanos se ven más grandes y más intensos.";
   stage.appendChild(help);
-  const gSph = mk("g", {}, svg), gAx = mk("g", {}, svg), gPts = mk("g", {}, svg), gLbl = mk("g", {}, svg);
+  const gSph = mk("g", {}, svg), gAx = mk("g", {}, svg), gReg = mk("g", {}, svg), gPts = mk("g", {}, svg), gRegF = mk("g", {}, svg), gLbl = mk("g", {}, svg);
+  const regFaces = Array.from({length:6}, () => mk("path", {class:"b-reg"}, gReg)), regTxt = mk("text", {class:"b-regt", "text-anchor":"middle"}, gLbl);
+  regTxt.textContent = "Calidad a buen precio";
+  let reg = null;
+  // Del cubo de datos (−1 a 1 en cada eje) a la bola: correspondencia cubo-esfera, que no amontona nada en el borde
+  const cs = (sx, sy, sz) => { const x2 = sx * sx, y2 = sy * sy, z2 = sz * sz;
+    return [sx * Math.sqrt(Math.max(0, 1 - y2 / 2 - z2 / 2 + y2 * z2 / 3)) * K, sy * Math.sqrt(Math.max(0, 1 - z2 / 2 - x2 / 2 + z2 * x2 / 3)) * K, sz * Math.sqrt(Math.max(0, 1 - x2 / 2 - y2 / 2 + x2 * y2 / 3)) * K]; };
+  // Contorno de una cara del volumen: rectángulo en dos ejes (a y b) con el tercero fijo, muestreado para seguir la curvatura
+  const face = (fix, val, a0, a1, b0, b1) => { const pts = [], N = 12, put = (a, b) => { const v = [0, 0, 0], ax = [0, 1, 2].filter(i => i !== fix); v[fix] = val; v[ax[0]] = a; v[ax[1]] = b; pts.push(cs(...v)); };
+    for(let i = 0; i <= N; i++) put(a0 + (a1 - a0) * i / N, b0); for(let i = 0; i <= N; i++) put(a1, b0 + (b1 - b0) * i / N);
+    for(let i = 0; i <= N; i++) put(a1 - (a1 - a0) * i / N, b1); for(let i = 0; i <= N; i++) put(a0, b1 - (b1 - b0) * i / N); return pts; };
   const sil = mk("circle", {cx:CX, cy:CY, class:"b-sil"}, gSph);
   const RING = [0, 1, 2].map(ax => Array.from({length:61}, (_, i) => { const a = i / 60 * 2 * Math.PI, c = Math.cos(a), sn = Math.sin(a); return ax === 0 ? [c, 0, sn] : ax === 1 ? [0, c, sn] : [c, sn, 0]; }));
   const rings = RING.map(() => mk("path", {class:"b-ring"}, gSph));
@@ -1230,11 +1243,14 @@ function bola3d(stage){
     const sp = use.map(r => r.er - r.w), mu = use.map(r => r.mu), zz = use.map(r => za.get(r));
     let x0 = Math.min(q(sp, 0.03), -0.01), x1 = Math.max(q(sp, 0.97), 0.01);
     let y0 = q(mu, 0.02), y1 = q(mu, 0.98); if(!(y1 - y0 > 0.4)){ const m = isFinite(y0) ? (y0 + y1) / 2 : 3.5; y0 = m - 0.5; y1 = m + 0.5; }
+    const muMax = Math.max(...mu.filter(isFinite)); if(muMax >= 3.8 && !(y1 > 3.8)) y1 = Math.max(muMax, 3.9);
     let z0 = q(zz, 0.03), z1 = q(zz, 0.97); if(!(z1 - z0 > 1e-6)){ z0 = -1; z1 = 1; }
     const lin = (v, a, b) => Math.max(-1, Math.min(1, (v - a) / (b - a) * 2 - 1));
     AX[0].neg = pp(x0); AX[0].pos = `${pp(x1)}: más rentabilidad que el WACC`;
     AX[1].neg = `Munger ${fmt(y0, 1)}`; AX[1].pos = `Munger ${fmt(y1, 1)}: más calidad`;
     AX[2].neg = `${za.label}: ${za.lo}`; AX[2].pos = za.hi;
+    const bx = lin(0, x0, x1), by = lin(3.8, y0, y1);
+    reg = bx < 1 && by < 1 ? {faces: [face(0, bx, by, 1, -1, 1), face(0, 1, by, 1, -1, 1), face(1, by, bx, 1, -1, 1), face(1, 1, bx, 1, -1, 1), face(2, -1, bx, 1, by, 1), face(2, 1, bx, 1, by, 1)], top: cs((bx + 1) / 2, 1, 0), center: cs((bx + 1) / 2, (by + 1) / 2, 0)} : null;
     pts = use.map(r => {
       let p = prev.get(r.t);
       if(!p){ p = {t:r.t, g: mk("g", {class:"b-pt"})}; p.dot = mk("circle", {}, p.g); p.lbl = mk("text", {class:"b-lbl"}, gLbl); }
@@ -1242,9 +1258,8 @@ function bola3d(stage){
       const zv = za.get(r), vd = verdictOf(r.t)?.decision, me = r.t === st.opts.hi;
       const sx = lin(r.er - r.w, x0, x1), sy = lin(r.mu, y0, y1), sz = isFinite(zv) ? lin(zv, z0, z1) : 0;
       // Dentro de la bola: lo que caería fuera (esquinas del cubo) se acerca hasta su superficie
-      const x2 = sx * sx, y2 = sy * sy, z2 = sz * sz;
-      const pos = [sx * Math.sqrt(Math.max(0, 1 - y2 / 2 - z2 / 2 + y2 * z2 / 3)) * K, sy * Math.sqrt(Math.max(0, 1 - z2 / 2 - x2 / 2 + z2 * x2 / 3)) * K, sz * Math.sqrt(Math.max(0, 1 - x2 / 2 - y2 / 2 + x2 * y2 / 3)) * K];
-      Object.assign(p, {pos, name: r.c0.name || r.t, vd, spread: r.er - r.w, mu: r.mu, zv, za, me});
+      const pos = cs(sx, sy, sz);
+      Object.assign(p, {pos, name: r.c0.name || r.t, vd, spread: r.er - r.w, mu: r.mu, zv, za, me, buena: r.er - r.w > 0 && r.mu >= 3.8});
       p.dot.setAttribute("style", `fill:${colOf(vd)}`);
       if(me && !p.ring){ p.ring = mk("circle", {class:"b-me"}); p.g.insertBefore(p.ring, p.dot); }
       if(!me && p.ring){ p.ring.remove(); p.ring = null; }
@@ -1268,12 +1283,19 @@ function bola3d(stage){
       e.a.setAttribute("x", (n.x - ox).toFixed(1)); e.a.setAttribute("y", (n.y - oy + 4).toFixed(1)); e.a.textContent = a.neg;
       e.b.setAttribute("x", (p.x + ox).toFixed(1)); e.b.setAttribute("y", (p.y + oy + 4).toFixed(1)); e.b.textContent = a.pos;
     });
+    if(reg){
+      const fz = reg.faces.map((f, i) => { let z = 0; const d = f.map((q, j) => { const p = proj(q); z += p.z; return (j ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1); }).join("") + "Z"; return {i, d, z: z / f.length}; });
+      const zc = proj(reg.center).z;
+      fz.sort((a, b) => a.z - b.z).forEach(f => { regFaces[f.i].setAttribute("d", f.d); regFaces[f.i].removeAttribute("display"); (f.z <= zc ? gReg : gRegF).appendChild(regFaces[f.i]); });
+      const t = proj(reg.top); regTxt.setAttribute("x", t.x.toFixed(1)); regTxt.setAttribute("y", (t.y - 10).toFixed(1)); regTxt.removeAttribute("display");
+    } else { regFaces.forEach(f => f.setAttribute("display", "none")); regTxt.setAttribute("display", "none"); }
     pts.forEach(p => p.pr = proj(p.pos));
     const order = [...pts].sort((a, b) => a.pr.z - b.pr.z);
     order.forEach(p => {
       const {x, y, s, z} = p.pr, r = (p.me ? 6.5 : 5) * s * Math.sqrt(st.zoom), op = Math.max(0.3, Math.min(1, 0.62 + z * 0.55));
       p.dot.setAttribute("cx", x.toFixed(1)); p.dot.setAttribute("cy", y.toFixed(1)); p.dot.setAttribute("r", r.toFixed(2)); p.dot.setAttribute("fill-opacity", op.toFixed(2));
-      p.dot.setAttribute("stroke", p === st.hover ? "var(--ink)" : "none");
+      p.dot.setAttribute("stroke", p === st.hover ? "var(--ink)" : p.buena ? "var(--good)" : "none");
+      p.dot.setAttribute("stroke-width", p === st.hover ? "1.5" : "2.5");
       if(p.ring){ p.ring.setAttribute("cx", x.toFixed(1)); p.ring.setAttribute("cy", y.toFixed(1)); p.ring.setAttribute("r", (r + 5).toFixed(2)); }
       gPts.appendChild(p.g);
     });
@@ -1310,7 +1332,7 @@ function bola3d(stage){
   function kick(){ if(!st.raf && !dead) st.raf = requestAnimationFrame(tick); }
   // Coordenadas del puntero en el sistema del SVG
   const toSvg = e => { const m = svg.getScreenCTM(); if(!m) return null; const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(m.inverse()); };
-  const nearest = q => { let best = null, bd = 1e9; for(const p of pts){ if(!p.pr) continue; const d = Math.hypot(p.pr.x - q.x, p.pr.y - q.y) - 5 * p.pr.s; if(d < bd){ bd = d; best = p; } } return bd < 9 ? best : null; };
+  const nearest = q => { let best = null; for(const p of pts){ if(!p.pr) continue; const d = Math.hypot(p.pr.x - q.x, p.pr.y - q.y) - 5 * p.pr.s * Math.sqrt(st.zoom); if(d < 6 && (!best || p.pr.z > best.pr.z)) best = p; } return best; };
   function showTip(p){
     if(st.hover === p) return;
     st.hover = p; fillTip(p);
@@ -1366,6 +1388,7 @@ function bola3d(stage){
   svg.addEventListener("pointercancel", endDrag);
   svg.addEventListener("pointerleave", () => { st.inside = false; if(!st.drag) hideTip(); kick(); });
   svg.addEventListener("keydown", e => {
+    if(e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key, step = 0.12;
     if(k === "ArrowLeft") st.yaw -= step; else if(k === "ArrowRight") st.yaw += step;
     else if(k === "ArrowUp") st.pitch = clampP(st.pitch - step); else if(k === "ArrowDown") st.pitch = clampP(st.pitch + step);
@@ -1380,7 +1403,111 @@ function bola3d(stage){
   function zoomBy(d){ st.zoom = Math.max(0.6, Math.min(1.5, st.zoom * (d > 0 ? 1.2 : 1 / 1.2))); draw(); }
   function reset(){ Object.assign(st, ST0, {vy:0, vp:0}); draw(); kick(); }
   function destroy(){ dead = true; if(st.raf) cancelAnimationFrame(st.raf); st.raf = 0; io?.disconnect(); document.removeEventListener("visibilitychange", onVis); }
-  return {stage, setData, kick, zoomBy, reset, destroy};
+  return {kind:"3d", stage, setData, kick, zoomBy, reset, destroy};
+}
+
+// Mapa fijo (2D) interactivo: ficha al pasar el ratón, acercar y alejar, arrastrar para moverse por el mapa ampliado,
+// teclado, y pulsar un punto para abrir su ficha. Conserva el encuadre y la ficha abierta entre repintados.
+function plano2d(stage){
+  const BW = 560, BH = 380;
+  const st = {zoom:1, cx:BW / 2, cy:BH / 2, drag:null, hover:null, opts:{}, rows:new Map()};
+  stage.innerHTML = "";
+  const holder = document.createElement("div"); stage.appendChild(holder);
+  const tip = document.createElement("div"); tip.className = "maptip"; tip.hidden = true; stage.appendChild(tip);
+  const help = document.createElement("p"); help.className = "muted maphelp";
+  help.textContent = "Pase el ratón por un punto para ver sus datos y púlselo para abrir su ficha. Con + y − se acerca y se aleja; con el mapa ampliado, arrástrelo (o use las flechas del teclado) para moverse por él.";
+  stage.appendChild(help);
+  let svg = null, dots = [];
+  function vb(){
+    const w = BW / st.zoom, h = BH / st.zoom;
+    st.cx = Math.max(w / 2, Math.min(BW - w / 2, st.cx)); st.cy = Math.max(h / 2, Math.min(BH - h / 2, st.cy));
+    if(!svg) return;
+    svg.setAttribute("viewBox", `${(st.cx - w / 2).toFixed(1)} ${(st.cy - h / 2).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`);
+    svg.style.touchAction = st.zoom > 1 ? "none" : "pan-y";
+    svg.classList.toggle("ampliado", st.zoom > 1);
+  }
+  function setData(rows, opts){
+    st.opts = opts || {}; st.rows = new Map(rows.map(r => [r.t, r]));
+    const was = st.hover?.t, focused = holder.contains(document.activeElement); st.hover = null; tip.hidden = true;
+    holder.innerHTML = mapaCompetencia(rows, st.opts);
+    svg = holder.querySelector("svg");
+    svg.classList.add("plano"); svg.setAttribute("tabindex", "0");
+    svg.setAttribute("aria-label", "Mapa de competencia. Más y menos para acercar y alejar; flechas para moverse por el mapa ampliado.");
+    svg.querySelectorAll("title").forEach(t => t.remove());
+    dots = [...svg.querySelectorAll("g[data-open]")].map(g => { const cs = g.querySelectorAll("circle"), c = cs[cs.length - 1]; return {t:g.dataset.open, c, x:+c.getAttribute("cx"), y:+c.getAttribute("cy"), r:+c.getAttribute("r")}; });
+    vb();
+    if(focused) svg.focus({preventScroll:true});
+    const d = was && dots.find(x => x.t === was); if(d) showTip(d);
+  }
+  const toSvg = e => { const m = svg?.getScreenCTM(); if(!m) return null; const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(m.inverse()); };
+  const nearest = q => { let best = null, bd = 1e9; for(const d of dots){ const k = Math.hypot(d.x - q.x, d.y - q.y) - d.r; if(k < bd){ bd = k; best = d; } } return bd < 7 / Math.sqrt(st.zoom) ? best : null; };
+  function showTip(d){
+    if(st.hover === d) return;
+    hideTip(); st.hover = d;
+    d.c.setAttribute("r", (d.r * 1.6).toFixed(1)); d.c.setAttribute("stroke", "var(--ink)"); d.c.setAttribute("stroke-width", "1.5");
+    const r = st.rows.get(d.t); tip.replaceChildren();
+    const b = document.createElement("b"); b.textContent = r?.c0?.name || d.t; tip.appendChild(b);
+    if(r){
+      const aus = Z_AXES.aus.get(r), mos = Z_AXES.mos.get(r);
+      [`${verdictOf(d.t)?.decision || "Sin veredicto"} · ${d.t}`, `Rentabilidad esperada − WACC: ${pp(r.er - r.w)}`, `Nota Munger: ${fmt(r.mu, 1)} / 5`,
+       `Sesgos austriacos: ${isFinite(aus) ? Z_AXES.aus.txt(aus) : "sin dato"}`, `Margen de seguridad: ${isFinite(mos) ? Z_AXES.mos.txt(mos) : "sin dato"}`]
+        .forEach(t => { const x = document.createElement("div"); x.textContent = t; tip.appendChild(x); });
+    }
+    tip.hidden = false; svg.style.cursor = "pointer"; placeTip();
+  }
+  function hideTip(){
+    const d = st.hover; if(!d) return; st.hover = null; tip.hidden = true;
+    d.c.setAttribute("r", String(d.r)); d.c.removeAttribute("stroke"); d.c.removeAttribute("stroke-width"); if(svg) svg.style.cursor = "";
+  }
+  function placeTip(){
+    const d = st.hover, m = svg?.getScreenCTM(); if(!d || !m) return;
+    const box = stage.getBoundingClientRect(), sx = d.x * m.a + m.e - box.left, sy = d.y * m.d + m.f - box.top, tw = tip.offsetWidth || 220;
+    tip.style.left = Math.max(0, Math.min(box.width - tw, sx + 14)) + "px";
+    tip.style.top = Math.max(0, sy - (tip.offsetHeight || 90) - 10) + "px";
+  }
+  holder.addEventListener("pointerdown", e => {
+    if(e.button !== 0 || !svg) return;
+    if(st.drag){ if(st.drag.id !== e.pointerId) st.drag.moved = true; return; }
+    st.drag = {id:e.pointerId, x:e.clientX, y:e.clientY, cx:st.cx, cy:st.cy, moved:false};
+    try{ holder.setPointerCapture(e.pointerId); }catch(err){}
+  });
+  holder.addEventListener("pointermove", e => {
+    if(!svg) return;
+    const d = st.drag;
+    if(d){
+      if(e.pointerId !== d.id) return;
+      if(Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) d.moved = true;
+      if(d.moved && st.zoom > 1){
+        const k = (BW / st.zoom) / (svg.getBoundingClientRect().width || BW);
+        st.cx = d.cx - (e.clientX - d.x) * k; st.cy = d.cy - (e.clientY - d.y) * k;
+        svg.classList.add("arrastra"); vb(); placeTip();
+      }
+      return;
+    }
+    const q = toSvg(e); if(!q) return;
+    const p = nearest(q); if(p) showTip(p); else hideTip();
+  });
+  const end = e => {
+    const d = st.drag; if(!d || e.pointerId !== d.id) return; st.drag = null; svg?.classList.remove("arrastra");
+    if(!d.moved && e.type === "pointerup"){ const q = toSvg(e), p = q && nearest(q); if(p) st.opts.onOpen?.(p.t); }
+  };
+  holder.addEventListener("pointerup", end);
+  holder.addEventListener("pointercancel", end);
+  holder.addEventListener("pointerleave", () => { if(!st.drag) hideTip(); });
+  holder.addEventListener("keydown", e => {
+    if(e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key, step = 40 / st.zoom;
+    if(k.startsWith("Arrow") && st.zoom <= 1) return;
+    if(k === "+" || k === "=" || k === "-" || k === "0") e.preventDefault();
+    if(k === "ArrowLeft") st.cx -= step; else if(k === "ArrowRight") st.cx += step;
+    else if(k === "ArrowUp") st.cy -= step; else if(k === "ArrowDown") st.cy += step;
+    else if(k === "+" || k === "=") return zoomBy(1); else if(k === "-") return zoomBy(-1); else if(k === "0") return reset();
+    else return;
+    e.preventDefault(); vb(); placeTip();
+  });
+  function zoomBy(d){ st.zoom = Math.max(1, Math.min(4, st.zoom * (d > 0 ? 1.4 : 1 / 1.4))); if(st.zoom < 1.01) st.zoom = 1; vb(); placeTip(); }
+  function reset(){ st.zoom = 1; st.cx = BW / 2; st.cy = BH / 2; vb(); placeTip(); }
+  return {kind:"2d", stage, setData, zoomBy, reset, kick(){}, destroy(){}};
 }
 
 let opT; $("#opQ").addEventListener("input", () => { clearTimeout(opT); opT = setTimeout(renderOpportunities, 150); });
