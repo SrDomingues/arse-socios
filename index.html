@@ -403,7 +403,7 @@ const closeLabel = d => new Date(d+"T12:00:00Z").toLocaleDateString("es-ES",{wee
 function priceDateLine(raw, lbl, tol){
   if(!raw.priceDate) return "Sin precio todavía";
   if(raw.priceLive){ const w = liveWhen(raw), src = raw.priceSource ? ` · <a href="${esc(raw.priceSource)}" target="_blank" rel="noopener">fuente</a>` : "";
-    return w.closed ? `Cierre del ${esc(closeLabel(raw.priceDate))}${src}` : `<b>${esc(closeLabel(raw.priceDate))}, a las ${esc(hmMadrid(w.at))}</b> (hora de Madrid)${!liveErr && Date.now() - (raw.priceLiveAt||0) < 3*6e4 ? `<span class="livetag">${raw.priceDelay ? `EN DIRECTO · ${raw.priceDelay} MIN DE RETRASO` : "EN DIRECTO"}</span>` : `<span class="muted"> · último dato en directo</span>`}${src}`; }
+    return w.closed ? `Cierre del ${esc(closeLabel(raw.priceDate))}${src}` : `<b>${esc(closeLabel(raw.priceDate))}, a las ${esc(hmMadrid(w.at))}</b> (hora de Madrid)${!liveErr && Date.now() - (raw.priceLiveAt||0) < 3*6e4 ? `<span class="livetag" title="${raw.priceRT === "gettex-fx" ? "Tiempo real de gettex (Múnich), en euros, pasado a su moneda con el tipo de cambio del momento: puede diferir unas décimas del de su bolsa." : raw.priceRT ? "Tiempo real de gettex (Múnich), que cotiza en euros." : raw.priceDelay ? "Su bolsa solo da gratis el precio con retraso." : "Tiempo real de su bolsa."}">${raw.priceDelay ? `EN DIRECTO · ${raw.priceDelay} MIN DE RETRASO` : raw.priceRT === "gettex-fx" ? "TIEMPO REAL · GETTEX, CONVERTIDO" : raw.priceRT ? "TIEMPO REAL · GETTEX" : "TIEMPO REAL"}</span>` : `<span class="muted"> · último dato en directo</span>`}${src}`; }
   // Sesión abierta: precio de hoy con su hora (hora de Madrid); al cerrar la bolsa lo sustituye el cierre
   if(raw.priceIntraday && raw.priceTime) return `<b>Hoy a las ${esc(new Date(raw.priceTime).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Madrid"}))}</b> · sesión abierta${raw.priceSource ? ` · <a href="${esc(raw.priceSource)}" target="_blank" rel="noopener">fuente</a>` : ""}`;
   const miss = missedSessions(raw.priceDate), src = raw.priceSource ? ` · <a href="${esc(raw.priceSource)}" target="_blank" rel="noopener">fuente</a>` : "";
@@ -462,18 +462,40 @@ function liveWhen(c){
   return isFinite(close) && at >= close ? {closed:true, at:close} : {closed:false, at};
 }
 const hmMadrid = ms => new Date(ms).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Madrid"});
+// Tiempo real gratuito: gettex (Múnich) cotiza en euros, sin retraso, casi todas estas empresas. Símbolo validado con
+// mapear-gettex.js (mismo ISIN y precio, pasado a la moneda de la empresa, a menos del 2 % del de su bolsa).
+const GTX = {"1211":"GETTEX:BY6","1808":"GETTEX:HS6","1913":"GETTEX:PRP","1928":"GETTEX:599A","3064":"GETTEX:6XQ","3626":"GETTEX:4HO","3679":"GETTEX:ZGE","3690":"GETTEX:9MD","3918":"GETTEX:N9J","4063":"GETTEX:SEH","4543":"GETTEX:TUO","6098":"GETTEX:1RH","6273":"GETTEX:QMC","6301":"GETTEX:KOM1","6367":"GETTEX:DKI","6758":"GETTEX:SON1","6861":"GETTEX:KEE","6920":"GETTEX:6K8","6954":"GETTEX:FUC","7309":"GETTEX:SHM","7741":"GETTEX:HYB","7974":"GETTEX:NTO","8035":"GETTEX:TKY","8113":"GETTEX:UN4","9682":"GETTEX:DA9","9697":"GETTEX:CPK","9983":"GETTEX:FR7","9988":"GETTEX:2RR","0027":"GETTEX:KW9A","0388":"GETTEX:HK2C","0669":"GETTEX:TIB1","0700":"GETTEX:NNND","A":"GETTEX:AG8","AAPL":"GETTEX:APC","ABNB":"GETTEX:6Z1","ABT":"GETTEX:ABL","AD":"GETTEX:AHOG","ADBE":"GETTEX:ADB","ADC":"GETTEX:AGL","ADP":"GETTEX:ADP","ADYEN":"GETTEX:1N8","AI":"GETTEX:AIL","AMRZ":"GETTEX:J0J","AMZN":"GETTEX:AMZ","ASML":"GETTEX:ASME","ASSA-B":"GETTEX:ALZC","ATCO-A":"GETTEX:ACO4","ATD":"GETTEX:CJA1","AUTO":"GETTEX:2UA","AWR":"GETTEX:FDK","AZN":"GETTEX:ZEG","AZO":"GETTEX:AZ5","BATS":"GETTEX:BMT","BC":"GETTEX:8BU","BF-B":"GETTEX:BF5B","BKNG":"GETTEX:PCE1","BN":"GETTEX:K7X","BR":"GETTEX:5B9","BRK-B":"GETTEX:BRYN","BSX":"GETTEX:BSX","CAT":"GETTEX:CAT1","CB":"GETTEX:AEX","CDR":"GETTEX:7CD","CFR":"GETTEX:RITN","CGEO":"GETTEX:2IX","CMG":"GETTEX:C9F","CNQ":"GETTEX:CRC","CNR":"GETTEX:CY2","COLO-B":"GETTEX:CBHD","COST":"GETTEX:CTO","CPR":"GETTEX:58H","CPRT":"GETTEX:CO6","CPT":"GETTEX:CAL","CSL":"GETTEX:CLE","CSU":"GETTEX:W9C","CTAS":"GETTEX:CIT","CWT":"GETTEX:WT5","DE":"GETTEX:DCO","DGE":"GETTEX:GUI","DHR":"GETTEX:DAP","DNP":"GETTEX:5Y2","DOL":"GETTEX:DR3","DPLM":"GETTEX:DP9","DSV":"GETTEX:DS81","DSY":"GETTEX:DSYA","EPI-A":"GETTEX:3AD1","ERF":"GETTEX:ESF0","EVO":"GETTEX:E3G1","EXPE":"GETTEX:E3X1","EXPN":"GETTEX:J2B","FCX":"GETTEX:FPMB","FDR":"GETTEX:4F1","FFH":"GETTEX:FFX","FICO":"GETTEX:FRI","GFL":"GETTEX:36E","GIVN":"GETTEX:GIN","GLNG":"GETTEX:G2O","GOOGL":"GETTEX:ABEA","GSK":"GETTEX:GS71","HANZA":"GETTEX:3GA","HD":"GETTEX:HDI","HEI":"GETTEX:HC1","HLMA":"GETTEX:H11","ICE":"GETTEX:IC2","IMB":"GETTEX:ITB","INDT":"GETTEX:I1M","INTU":"GETTEX:ITU","ISRG":"GETTEX:IUI1","ITX":"GETTEX:IXD1","JMT":"GETTEX:JEM","JOE":"GETTEX:JOE","KDP":"GETTEX:DP5","KER":"GETTEX:PPX","KIT":"GETTEX:KP5","KKR":"GETTEX:KR51","KNEBV":"GETTEX:KC4","KO":"GETTEX:CCC3","LIFCO-B":"GETTEX:1L30","LISN":"GETTEX:LSPN","LLY":"GETTEX:LLY","LMN":"GETTEX:Z76","LSEG":"GETTEX:LS4C","MA":"GETTEX:M4I","MC":"GETTEX:MOH","MCO":"GETTEX:DUT","MDT":"GETTEX:2M6","META":"GETTEX:FB2A","MICC":"GETTEX:7RM","MKL":"GETTEX:MKV","MNST":"GETTEX:MOB","MO":"GETTEX:PHM7","MONC":"GETTEX:MOV","MSCI":"GETTEX:3HM","MSFT":"GETTEX:MSF","MTD":"GETTEX:MTO","NESN":"GETTEX:NESR","NKE":"GETTEX:NKE","NNN":"GETTEX:CZ2","NOTE":"GETTEX:NQA","NOVN":"GETTEX:NOT","NOVO-B":"GETTEX:NOV","NVDA":"GETTEX:NVD","O":"GETTEX:RY6","ODFL":"GETTEX:ODF","OI":"GETTEX:2WZ","OR":"GETTEX:LOR","ORLY":"GETTEX:OM6","PEP":"GETTEX:PEP","PG":"GETTEX:PRG","PGHN":"GETTEX:P2H","PM":"GETTEX:4I1","POOL":"GETTEX:SP1","RAA":"GETTEX:RAA","RACE":"GETTEX:2FE","RCO":"GETTEX:RMC","REG":"GETTEX:3LI","REL":"GETTEX:RDEB","REXR":"GETTEX:3I0","RI":"GETTEX:PER","RMS":"GETTEX:HMI","RMV":"GETTEX:3JDA","ROL":"GETTEX:RLS","ROP":"GETTEX:ROP","SAF":"GETTEX:SEJ1","SAN":"GETTEX:SNW","SAP":"GETTEX:SAP","SBMO":"GETTEX:IHCB","SCCO":"GETTEX:PCU","SCI":"GETTEX:SVC","SIKA":"GETTEX:SIKA","SPGI":"GETTEX:MHL","SPX":"GETTEX:1LNB","SU":"GETTEX:SND","TJX":"GETTEX:TJX","TMO":"GETTEX:TN8","TOI":"GETTEX:60D","TPL":"GETTEX:9WY","TSLA":"GETTEX:TL0","TTWO":"GETTEX:TKE","TXN":"GETTEX:TII","TYL":"GETTEX:TYP","UBER":"GETTEX:UT8","UBI":"GETTEX:UEN","UHR":"GETTEX:UHR","ULVR":"GETTEX:UNV0","UMG":"GETTEX:0VD","V":"GETTEX:3V64","VID":"GETTEX:VIR","VRLA":"GETTEX:1VRA","VRSK":"GETTEX:VA7A","WAT":"GETTEX:WAZ","WCN":"GETTEX:UI51","WKL":"GETTEX:WOSB","WOSG":"GETTEX:5WS","ZTS":"GETTEX:ZOE","ROG":"GETTEX:RHOA"};
+// Seguimiento de cada precio de gettex: si no se mueve en 10 minutos mientras su bolsa sí, se da por antiguo
+const GSEEN = {};
 let LIVE = {}, liveAt = null, liveErr = false, liveBusy = false;
 async function refreshLive(){
   const ids = Object.keys(TV).filter(t => S.companies[t]); if(!ids.length || liveBusy) return;
   liveBusy = true;
   try{
-    const r = await fetch("https://scanner.tradingview.com/global/scan", {method:"POST", signal: AbortSignal.timeout(20000), body: JSON.stringify({symbols:{tickers: ids.map(t => TV[t])}, columns:["close","currency","update_mode","time"]})});
+    // Monedas que hacen falta para pasar el precio de gettex (en euros) a la de cada empresa
+    const fxCur = c => c === "GBp" ? "GBP" : c, fxs = [...new Set(ids.filter(t => GTX[t]).map(t => fxCur(S.companies[t].currency)).filter(c => c && c !== "EUR"))];
+    const tickers = [...ids.map(t => TV[t]), ...ids.filter(t => GTX[t]).map(t => GTX[t]), ...fxs.map(c => "FX_IDC:EUR" + c)];
+    const r = await fetch("https://scanner.tradingview.com/global/scan", {method:"POST", signal: AbortSignal.timeout(20000), body: JSON.stringify({symbols:{tickers}, columns:["close","currency","update_mode","time"]})});
     const j = await r.json(), bySym = Object.fromEntries((j.data||[]).map(x => [x.s, x.d])), now = Date.now(), next = {};
     for(const t of ids){
       const d = bySym[TV[t]], c = S.companies[t]; if(!d || !(d[0] > 0) || !(d[3] > 0)) continue;
       const cur = TV_CUR[d[1]] || d[1]; if(c.currency && cur !== c.currency) continue;
-      next[t] = {price:d[0], priceDate:new Date(d[3]*1000).toISOString().slice(0,10), priceLive:true, priceDelay:/delayed/.test(d[2]||"") ? 15 : 0, priceLiveAt:now, priceEx:TV[t].split(":")[0],
-        priceIntraday:false, priceTime:null, priceSource:`https://www.tradingview.com/symbols/${TV[t].replace(":","-")}/`};
+      // Retraso que declara la bolsa: «delayed_streaming_900» son 15 minutos; Tokio, 20
+      const dm = /delayed\w*?_(\d+)/.exec(d[2]||""), delay = dm ? Math.round(+dm[1]/60) : /delayed/.test(d[2]||"") ? 15 : 0;
+      const p = {price:d[0], priceDate:new Date(d[3]*1000).toISOString().slice(0,10), priceLive:true, priceDelay:delay, priceLiveAt:now, priceEx:TV[t].split(":")[0],
+        priceIntraday:false, priceTime:null, priceRT:null, priceSource:`https://www.tradingview.com/symbols/${TV[t].replace(":","-")}/`};
+      // Con retraso y la bolsa abierta: precio de gettex en tiempo real, pasado a su moneda con el cambio del momento
+      const g = GTX[t] && bySym[GTX[t]], k = cur === "EUR" ? 1 : bySym["FX_IDC:EUR" + fxCur(cur)]?.[0];
+      if(delay && g && g[0] > 0 && k > 0 && !liveWhen(Object.assign({}, p, {priceDelay:0})).closed && now - d[3]*1000 < 20*36e5){
+        const v = g[0] * k * (cur === "GBp" ? 100 : 1), seen = GSEEN[t] || (GSEEN[t] = {g:g[0], gAt:now, p:d[0], pAt:now});
+        if(seen.g !== g[0]){ seen.g = g[0]; seen.gAt = now; }
+        if(seen.p !== d[0]){ seen.p = d[0]; seen.pAt = now; }
+        const stale = now - seen.gAt > 10*6e4 && seen.pAt > seen.gAt;
+        if(!stale && Math.abs(v/d[0] - 1) < 0.03)
+          Object.assign(p, {price: +v.toFixed(v >= 1000 ? 1 : v >= 10 ? 2 : 3), priceDelay:0, priceRT: cur === "EUR" ? "gettex" : "gettex-fx",
+            priceSource:`https://www.tradingview.com/symbols/${GTX[t].replace(":","-")}/`});
+      }
+      next[t] = p;
     }
     // Respuesta vacía: se avisa y se conservan los precios anteriores con su hora
     if(!Object.keys(next).length) throw new Error("respuesta sin precios");
@@ -501,7 +523,7 @@ function renderLiveStatus(){
   }
   if(!liveAt){ el.textContent = ""; el.title = ""; return; }
   el.innerHTML = `<span class="livedot${fresh ? "" : " off"}"></span>${fresh ? "En directo" : "Último dato"} · <b class="mono">${hm(liveAt)}</b>`;
-  el.title = `Precios de TradingView, renovados cada minuto mientras la página está abierta: ${rt} en tiempo real y ${dl} con el retraso que impone su bolsa (hasta 15 min). Con la bolsa cerrada, el precio es su cierre.${snapAsOf ? ` Análisis y cierres guardados: copia publicada${snapWhen(snapAsOf)}.` : ""}`;
+  el.title = `Precios de TradingView, renovados cada minuto mientras la página está abierta: ${rt} en tiempo real (de su bolsa o de gettex, en Múnich, pasado a su moneda si no cotiza en euros) y ${dl} con el retraso que impone su bolsa (15 o 20 min). Con la bolsa cerrada, el precio es su cierre.${snapAsOf ? ` Análisis y cierres guardados: copia publicada${snapWhen(snapAsOf)}.` : ""}`;
 }
 // Línea de «Análisis y últimos cierres»: cuándo se actualizó la copia de los análisis y los cierres guardados
 function renderSnapLine(){
