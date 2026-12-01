@@ -403,7 +403,7 @@ function renderWeek(i){
   $("#wkPick").value = String(list.indexOf(x));
   $("#wkEyebrow").textContent = `Informe semanal · generado el ${fecha(x.generado)}`;
   $("#wkTitle").textContent = x.titular || `Semana del ${fecha(x.desde)} al ${fecha(x.hasta)}`;
-  $("#wkLede").textContent = `Semana del ${fecha(x.desde)} al ${fecha(x.hasta)}. Rentabilidades en euros con dividendos, al último cierre de cada bolsa. ${metodo(cfg)==="con sus pesos" ? "Cada cartera se calcula con sus pesos, como si se hubieran tenido al principio de cada periodo." : "Este informe se calculó a pesos iguales."}`;
+  $("#wkLede").textContent = `Semana del ${fecha(x.desde)} al ${fecha(x.hasta)}. Rentabilidades en euros con dividendos, ${r.hasta ? `todas al cierre del ${fecha(r.hasta)}` : "al último cierre de cada bolsa"}. ${metodo(cfg)==="con sus pesos" ? "Cada cartera se calcula con sus pesos, como si se hubieran tenido al principio de cada periodo." : "Este informe se calculó a pesos iguales."}`;
   const ids = [...new Set([...(cfg.A?.valores||[]), ...(cfg.B?.valores||[])])];
   const rows = ids.map(id => ({id, v: vals[id], c: x.valores?.[id] || {}})).filter(o => o.v).sort((a,b) => (b.v.eur.semana??-9) - (a.v.eur.semana??-9));
   const sig = s => SIGNAL[s] ? `<span class="pill ${SIGNAL[s][0]}">${SIGNAL[s][1]}</span>` : "";
